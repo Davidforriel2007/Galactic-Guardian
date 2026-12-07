@@ -1,0 +1,5 @@
+#Space Boss Shooter progress
+#Mon Dec 07 00:04:46 EST 2026
+bulletDamage=1
+points=3
+startingShields=1
