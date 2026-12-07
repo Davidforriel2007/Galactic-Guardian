@@ -57,14 +57,23 @@ import java.util.Random;
  * list order, and removes drops fully below the playfield. Collection runs
  * before any incoming-damage resolution.
  *
- * <p>Buffer note: this task only <em>advances</em> drops already in the model;
- * the {@link BuffSpawner} is not yet wired into the run (deferred to Task 10),
- * so the live drop collection stays empty unless a package-private fixture
- * seeds it.
+ * <p><b>Task 11 scope.</b> Completes the authoritative run. Each step now drains
+ * a pending N exactly once (ignoring it during a countdown or a frozen terminal
+ * state), applies the stage-at-step-start N shortcut through {@link #applySkip(int)}
+ * (cap health to the next threshold, never heal; final stage zeroes the boss),
+ * and resolves the outcome through {@link #resolveOutcome()} AFTER every collision:
+ * loss takes precedence over victory on simultaneous deaths, otherwise a zero
+ * boss health wins and freezes the simulation with an immutable reward computed
+ * once as {@code 1 + floor(elapsedSeconds / 60)} (N wins earn the identical
+ * reward). A terminal outcome returns from the step before stage progression or
+ * {@code finishStep}, so no new attack starts on a decided run while the final
+ * step's collisions are still resolved. The {@link BuffSpawner} is now wired into
+ * the run (Task 10) and ordinary and skipped stage transitions share the same
+ * {@link #progressStage()} code path.
  *
- * <p>Attacks, incoming-damage/protection resolution, buff scheduling, stage
- * progression and victory/loss conditions remain intentionally NOT implemented
- * here and are deferred to follow-up tasks (09/10+).
+ * <p>Persistence (points/upgrades/save) and all GUI concerns are intentionally
+ * out of scope here (GAME_SPEC 10; ARCHITECTURE 8): the model exposes the reward
+ * and never performs file IO.
  *
  * <p>Time is in double seconds; coordinates are logical pixels (top-left
  * origin, x right, y down). {@code dt} must be finite and non-negative; it is
@@ -226,15 +235,16 @@ public class GameModel {
         // Reset the boss-contact flag at the beginning of every step.
         bossContact = false;
 
-        // (1) Drain any pending N so it cannot leak into later states. The
-        //     stage skip itself is implemented in a later task.
-        if (input != null) {
-            input.consumeSkip();
-        }
+        // (1) Drain any pending N exactly once so it cannot leak into later
+        //     states (ARCHITECTURE 4/7). The drained value is only ACTED on while
+        //     PLAYING (step 7 below); during a countdown or a terminal state the
+        //     request is consumed and ignored (GAME_SPEC 9).
+        boolean skipRequested = (input != null) && input.consumeSkip();
 
         if (state == RunState.COUNTDOWN) {
             // (2) Countdown: tick the timer, switch to PLAYING at expiry, and
-            //     do NOT run any gameplay during this step.
+            //     do NOT run any gameplay during this step. Any pending N is
+            //     ignored (already drained above).
             countdownRemaining -= step;
             if (countdownRemaining <= EPS) {
                 countdownRemaining = 0.0;
@@ -243,26 +253,242 @@ public class GameModel {
             return;
         }
 
-        if (state == RunState.PLAYING) {
-            // (3) Playing: advance gameplay time and the owned timers.
-            elapsedSeconds += step;
-            player.advanceTimers(step);
-            boss.advanceTransition(step);
-            // (4) Player movement with axis-separated boss-contact resolution.
-            movePlayer(step, input);
-            // (5) Boss movement with safe player collision resolution.
-            moveBoss(step);
-            // (6) Automatic firing from the nose using the interval accumulator
-            //     so a bullet spawns every FIRE_INTERVAL with no drift (Task 08).
-            advanceFiring(step);
-            // (7) Move live bullets; each damages the boss at most once then is
-            //     removed; bullets fully above the field are cleaned up (Task 08).
-            moveAndResolveBullets(step);
-            // (8) Advance existing drops and collect overlaps exactly once in
-            //     stable order before any incoming damage (Task 08; incoming
-            //     damage is the next task). Fully-below drops are removed.
-            advanceAndCollectDrops(step);
+        if (state != RunState.PLAYING) {
+            // Terminal (WON/LOST): simulation is frozen. The pending N was drained
+            // above so it cannot leak; nothing else advances (GAME_SPEC 9;
+            // ARCHITECTURE 7 step 1).
+            return;
         }
+
+        // (3) Playing: capture the stage at the start of the step so the N shortcut
+        //     (applied in step 7) and any ordinary progression use the SAME
+        //     stage-entry logic, and so a skip never acts on a stage advanced by
+        //     this step's bullets (GAME_SPEC 9; ARCHITECTURE 7 step 7).
+        int stageAtStepStart = stage;
+
+        // (3) Advance gameplay time and the owned timers.
+        elapsedSeconds += step;
+        player.advanceTimers(step);
+        boss.advanceTransition(step);
+        // (4) Player movement with axis-separated boss-contact resolution.
+        movePlayer(step, input);
+        // (5) Boss movement with safe player collision resolution. The boss
+        //     lock used inside moveBoss is read from the attack controller's
+        //     CURRENT (pre-advance) state, so a laser still warning/active
+        //     keeps the boss stationary this step (Task 09A).
+        moveBoss(step);
+        // (6) Advance the attack controller AFTER movement so a newly created
+        //     attack captures the boss's updated position, the current stage,
+        //     and the current player center x (Task 09A). This moves existing
+        //     hazards and may launch the next attack once a cooldown elapses.
+        attacks.advance(step, stage, boss, player.getX() + GameConfig.PLAYER_WIDTH / 2.0);
+        // (6b) Advance the buff spawner for the CURRENT stage and add any newly
+        //      due drops to the live collection before they are moved/collected
+        //      this step. The spawner owns only the forward-looking schedule; the
+        //      model owns the spawned drops (ARCHITECTURE 6/7 step 4; Task 10).
+        powerUps.addAll(spawner.advance(step));
+        // (5) Shooting: automatic firing from the nose using the interval
+        //     accumulator so a bullet spawns every FIRE_INTERVAL with no drift.
+        advanceFiring(step);
+        // (5/6) Power-up updates and collection: advance existing drops and
+        //     collect overlaps exactly once in stable order. Collection runs
+        //     BEFORE bullet-vs-boss resolution and before any incoming damage
+        //     so a shield/immortal granted this step already affects that same
+        //     step's damage (GAME_SPEC 7/8; ARCHITECTURE 7 step 5).
+        advanceAndCollectDrops(step);
+        // (7) Resolve bullet collisions against the boss: move live bullets;
+        //     each damages the boss at most once then is removed; bullets fully
+        //     above the field are cleaned up. This runs AFTER collection so the
+        //     authoritative step order (collect, then bullet-vs-boss) holds.
+        moveAndResolveBullets(step);
+        // (8) Resolve incoming boss-contact and active-laser damage onto the
+        //     player (Task 09B). Boss contact is processed before the active
+        //     laser inside this helper. Runs AFTER drops are collected and
+        //     bullets resolved, and BEFORE the attack step is closed so a laser
+        //     that finishes this step still deals its final contact first.
+        resolveBossAndLaserHits();
+        // (9) Resolve asteroid/player collisions in spawn order and remove the
+        //     asteroids that a hit consumes (Task 09C). Runs AFTER the boss and
+        //     laser hits so a hit that already granted immunity this step makes
+        //     a subsequent asteroid IGNORED (at most one shield/life spent per
+        //     step), and BEFORE the attack step is closed so removing the last
+        //     asteroid lets finishStep clear the wave and start the cooldown.
+        resolveAsteroidHits();
+        // (10) All collisions for this step are now resolved (GAME_SPEC 9). Apply a
+        //      pending N shortcut first, using the stage captured at the START of
+        //      this step so a skip caps health to the next threshold (or zeroes it
+        //      in the final stage) and shares the ordinary stage-entry logic (Task 11).
+        if (skipRequested) {
+            applySkip(stageAtStepStart);
+        }
+        // (10b) Decide the run outcome after every collision (Task 11). Loss takes
+        //       precedence over victory even when both the boss and the player are
+        //       at zero this step. A terminal outcome freezes the simulation: the
+        //       stage progression and attack close below are skipped so no NEW
+        //       attack starts and no further work happens on a decided run.
+        if (resolveOutcome()) {
+            return;
+        }
+        // (11) Derive the stage from the boss's current health and enter each
+        //      crossed stage once in ascending order. This runs AFTER bullets
+        //      have damaged the boss so a stage change reflects this step's HP,
+        //      and BEFORE the attack step is closed so a fresh cooldown uses the
+        //      resulting stage (ARCHITECTURE 7 step 7; GAME_SPEC 5; Task 10).
+        progressStage();
+        // (12) Close the attack step exactly once using the (possibly advanced)
+        //      stage: a finished laser or an emptied asteroid wave clears and a
+        //      fresh cooldown for the resulting stage begins. The new cooldown is
+        //      not decremented this same step, and a stage change on its own never
+        //      launches a new attack (ARCHITECTURE 5; GAME_SPEC 5/6).
+        attacks.finishStep(stage);
+    }
+
+    // ---- N shortcut and terminal outcomes (Task 11) ----------------------
+
+    /**
+     * Applies one N shortcut request using the stage captured at the start of the
+     * current simulation step (GAME_SPEC 9; ARCHITECTURE 7 step 7).
+     *
+     * <p>A skip never heals: health is only ever capped DOWNWARD via
+     * {@link Boss#setHealthForSkip(int)}, so it cannot undo ordinary damage already
+     * taken this step. Stage 1 caps health to {@link GameConfig#STAGE2_HP}, stage 2
+     * caps it to {@link GameConfig#STAGE3_HP}, and stage 3 (the final stage) sets
+     * health to zero for the normal victory resolution. Because capping to a stage
+     * threshold simply changes health, the ordinary {@link #progressStage()} then
+     * derives the same stage transition (marking the boss and scheduling the new
+     * stage's buff plan) that a damage-driven transition would, so natural and
+     * skipped transitions share one code path. Non-terminal skips deliberately
+     * preserve existing hazards, bullets, drops and temporary state: this method
+     * touches nothing but the boss's health.
+     *
+     * @param stageAtStepStart the stage at the beginning of this simulation step
+     */
+    private void applySkip(int stageAtStepStart) {
+        switch (stageAtStepStart) {
+            case 1:
+                boss.setHealthForSkip(GameConfig.STAGE2_HP);
+                break;
+            case 2:
+                boss.setHealthForSkip(GameConfig.STAGE3_HP);
+                break;
+            case 3:
+            default:
+                // Final stage: zero the boss for normal victory resolution.
+                boss.setHealthForSkip(0);
+                break;
+        }
+    }
+
+    /**
+     * Decides the run outcome after every collision this step has been resolved
+     * (GAME_SPEC 9; ARCHITECTURE 7 step 7) and freezes the simulation on a
+     * terminal result.
+     *
+     * <p>Loss has priority: when the player has zero lives the run is
+     * {@link RunState#LOST} with NO reward, even if the boss also reached zero
+     * health in the same step. Otherwise, when boss health is zero the run is
+     * {@link RunState#WON} and the integer reward is computed exactly once as
+     * {@code 1 + floor(elapsedPlaySeconds / 60)}, saturating safely to
+     * {@link Integer#MAX_VALUE}. A win via the N shortcut takes the identical path
+     * and therefore earns the identical reward. Any other combination leaves the
+     * run {@link RunState#PLAYING}.
+     *
+     * @return {@code true} when the step produced a terminal outcome (caller must
+     *         stop advancing stage/attacks so the simulation is frozen)
+     */
+    private boolean resolveOutcome() {
+        if (player.getLives() <= 0) {
+            // Loss first, even on simultaneous deaths; award no points.
+            state = RunState.LOST;
+            return true;
+        }
+        if (boss.getHealth() <= 0) {
+            state = RunState.WON;
+            // Compute the reward once and freeze it; the model never performs IO.
+            victoryReward = computeVictoryReward();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * The integer victory reward for the elapsed PLAYING time:
+     * {@code 1 + floor(elapsedSeconds / 60)} (GAME_SPEC 9). Elapsed time is only
+     * advanced while PLAYING, so countdown/menu/end-screen time never counts. The
+     * minute component is widened to {@code long} before the increment and the
+     * result saturates at {@link Integer#MAX_VALUE}, so an astronomically long run
+     * cannot overflow the reward.
+     *
+     * @return the reward, at least 1
+     */
+    private int computeVictoryReward() {
+        long minutes = (long) Math.floor(elapsedSeconds / 60.0);
+        long reward = 1L + minutes;
+        if (reward > Integer.MAX_VALUE) {
+            reward = Integer.MAX_VALUE;
+        }
+        return (int) reward;
+    }
+
+    // ---- Stage progression (Task 10) -------------------------------------
+
+    /**
+     * Derives the boss stage from its current health and applies any forward
+     * transitions this step (GAME_SPEC 5; ARCHITECTURE 7 step 7).
+     *
+     * <p>Stage thresholds, from full health downward, are: stage 1 while health is
+     * above {@link GameConfig#STAGE2_HP}, stage 2 while health is at or below
+     * {@link GameConfig#STAGE2_HP} but above {@link GameConfig#STAGE3_HP}, and
+     * stage 3 while health is at or below {@link GameConfig#STAGE3_HP} yet still
+     * positive. Zero health is a defeated boss, not a stage; because the terminal
+     * outcome is decided in a later task, this method simply treats zero as
+     * stage 3 so no transition work (healing, scheduling) is attempted on a dead
+     * boss. Stages are monotonically non-decreasing: the model only ever advances
+     * toward a higher-numbered stage and never reverses, so an HP value that would
+     * imply a lower stage than the current one is ignored.
+     *
+     * <p>When the derived stage exceeds the current one, every intermediate stage
+     * is entered exactly once in ascending order. Each entry marks the boss's
+     * brief stage-transition appearance and tells the {@link BuffSpawner} to cancel
+     * the prior stage's unspawned schedule and plan the new one. A stage change is
+     * the ONLY trigger here: existing attacks, hazards, bullets, drops, timers,
+     * lives and shields are all left untouched, and no new attack is launched merely
+     * because the stage advanced. Multiple thresholds crossed in one step (e.g. a
+     * large damage burst from stage 1 straight to stage 3) are handled by entering
+     * stage 2 then stage 3 in a single call, so a stage's buff schedule is never
+     * skipped and never re-fired.
+     */
+    private void progressStage() {
+        int hp = boss.getHealth();
+        // A dead boss (HP 0) is not a fourth stage; leave it at stage 3 so no
+        // transition/scheduling work runs. (Terminal resolution is a later task.)
+        int target = stageForHealth(hp);
+        // Monotonic guard: only ever advance; never reverse a completed transition.
+        while (stage < target) {
+            stage++;
+            boss.markStageTransition();
+            // Cancels only the previous stage's unspawned drops and plans the new
+            // stage's schedule; already-spawned drops stay live in the model.
+            spawner.enterStage(stage);
+        }
+    }
+
+    /**
+     * The stage implied by a boss health value, ignoring monotonicity:
+     * positive HP at or below {@link GameConfig#STAGE3_HP} (and zero) is stage 3,
+     * HP at or below {@link GameConfig#STAGE2_HP} is stage 2, otherwise stage 1.
+     *
+     * @param hp the boss's current health (may be zero or negative in edge cases)
+     * @return the derived stage in {@code 1..3}
+     */
+    private static int stageForHealth(int hp) {
+        if (hp <= GameConfig.STAGE3_HP) {
+            return 3;
+        }
+        if (hp <= GameConfig.STAGE2_HP) {
+            return 2;
+        }
+        return 1;
     }
 
     // ---- Movement (Tasks 07B/07C) ----------------------------------------
@@ -507,6 +733,105 @@ public class GameModel {
         }
         powerUps.clear();
         powerUps.addAll(survivors);
+    }
+
+    // ---- Incoming damage resolution (Task 09B) ---------------------------
+
+    /**
+     * Applies incoming damage to the player from the two sources resolved in
+     * this task: boss contact and an active laser (GAME_SPEC 6, 7;
+     * ARCHITECTURE 7 step 7).
+     *
+     * <p>STEP 1 (boss contact): when the inclusive {@link #bossContact} flag set
+     * during movement (Tasks 07B/07C) reports a touch this step, {@link
+     * Player#hit(HitSource)} is invoked exactly once with {@link HitSource#BOSS}.
+     * No positive-area overlap is required: a mere edge touch damages the player
+     * even though movement correctly prevented penetration.
+     *
+     * <p>STEP 2 (laser): the current beam is read from the attack controller. A
+     * missing beam, or one still in its harmless warning phase, is skipped. An
+     * <em>active</em> beam whose damage rectangle positively overlaps the player
+     * deals one {@link Player#hit(HitSource)} with {@link HitSource#LASER}.
+     *
+     * <p>Boss contact is processed before the laser so that when both land on
+     * the same step the first granted immunity causes {@code Player.hit()} to
+     * ignore the second; the shield/life budget is consumed at most once. This
+     * method never touches shields, lives, immunity timers or flickering
+     * directly: {@link Player#hit(HitSource)} is the sole authority for whether a
+     * contact becomes damage. It runs unconditionally (boss health reaching zero
+     * does not skip it) and is called AFTER {@link Player#advanceTimers(double)}
+     * and the movement helpers, so immunity granted here is not decremented in
+     * the same step. Asteroid collisions are intentionally deferred.
+     */
+    private void resolveBossAndLaserHits() {
+        // STEP 1: boss contact causes a hit even without positive-area overlap.
+        if (bossContact) {
+            player.hit(HitSource.BOSS);
+        }
+
+        // STEP 2: an active (not warning, present) laser damages on positive overlap.
+        Laser laser = attacks.getLaser();
+        if (laser != null && laser.isActive()
+                && laser.bounds().intersects(player.bounds())) {
+            player.hit(HitSource.LASER);
+        }
+    }
+
+    // ---- Asteroid collision resolution (Task 09C) ------------------------
+
+    /**
+     * Resolves collisions between the live asteroids and the player, removing
+     * the asteroids a hit consumes (GAME_SPEC 6 asteroid lifecycle rule 3, 7, 8;
+     * ARCHITECTURE 7 step 7).
+     *
+     * <p>The asteroids are read from the attack controller's snapshot in their
+     * original spawn order and walked in that same order. For each asteroid,
+     * {@link Player#hit(HitSource)} is consulted only when its bounds positively
+     * overlap the player's; a non-intersecting asteroid is left untouched. The
+     * returned {@link HitResult} drives removal: {@link HitResult#IMMORTAL},
+     * {@link HitResult#SHIELD_LOST} and {@link HitResult#LIFE_LOST} mark the
+     * asteroid for removal, whereas {@link HitResult#IGNORED} (ordinary temporary
+     * immunity) keeps it alive. This method never reads or writes shields, lives
+     * or immunity directly: {@link Player#hit(HitSource)} is the sole authority
+     * for whether a contact costs a charge, so when an earlier hazard (or an
+     * earlier asteroid this same step) already granted immunity, the next
+     * intersecting asteroid returns {@link HitResult#IGNORED} and at most one
+     * shield/life is spent per step.
+     *
+     * <p>Removals are deferred to a temporary list and applied through
+     * {@link AttackController#removeAsteroid(Asteroid)} AFTER the walk, so the
+     * collection is never mutated mid-iteration. It runs unconditionally (boss
+     * health reaching zero does not stop asteroid resolution), never changes the
+     * stage, never clears unrelated asteroids, and is called BEFORE
+     * {@link AttackController#finishStep(int)} so a wave emptied here is detected
+     * by the controller on this same step.
+     */
+    private void resolveAsteroidHits() {
+        Rectangle2D.Double playerBounds = player.bounds();
+        // STEP 1: walk in original spawn order, deciding removal per asteroid.
+        ArrayList<Asteroid> toRemove = new ArrayList<>();
+        for (Asteroid asteroid : attacks.getAsteroids()) {
+            if (!asteroid.bounds().intersects(playerBounds)) {
+                // No positive-area overlap: leave this asteroid unchanged.
+                continue;
+            }
+            HitResult result = player.hit(HitSource.ASTEROID);
+            switch (result) {
+                case IMMORTAL:
+                case SHIELD_LOST:
+                case LIFE_LOST:
+                    toRemove.add(asteroid);
+                    break;
+                case IGNORED:
+                default:
+                    // Ordinary temporary immunity: the asteroid survives.
+                    break;
+            }
+        }
+        // STEP 2: apply deferred removals through the controller's API.
+        for (Asteroid asteroid : toRemove) {
+            attacks.removeAsteroid(asteroid);
+        }
     }
 
     // ---- Test fixtures (package-private, ARCHITECTURE 2/7) ---------------
