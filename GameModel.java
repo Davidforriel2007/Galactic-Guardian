@@ -14,66 +14,12 @@ import java.util.Random;
  * here reads a wall clock, touches Swing/file IO, or refers back to a UI
  * panel.
  *
- * <p><b>Task 07A scope.</b> This file implements the run foundation: the
- * fields/constructor/getters and the {@link #update(double, InputState)} loop
- * skeleton. Specifically the per-step logic (1) drains any pending N request
- * without yet performing a stage skip, (2) advances the countdown and switches
- * to {@link RunState#PLAYING} when it expires (no gameplay runs during a
- * countdown step), and (3) while playing advances the elapsed gameplay time,
- * the player's protection timers, the boss transition timer and the firing
- * timer.
- *
- * <p><b>Task 07B scope.</b> Adds player movement during {@link RunState#PLAYING}
- * via a private helper. Movement is axis-separated, normalized for diagonals,
- * clamped to the playfield, and updated with the player's facing. Attempted
- * boss contact is recorded on the private {@code bossContact} flag (inclusive
- * edge touch) and any movement that would produce a positive-area overlap with
- * the boss is rejected on that axis, keeping the player and boss
- * non-overlapping. No damage is applied yet.
- *
- * <p><b>Task 07C scope.</b> Adds boss horizontal movement and safe player
- * collision resolution via a private {@link #moveBoss(double)} helper invoked
- * after player movement each playing step. The boss advances unless the attack
- * controller locks its movement. If the advanced boss overlaps the player on a
- * positive-area basis, the model pushes the player out along the boss's actual
- * travel direction by the minimum legal displacement; when the player is
- * trapped against a field boundary it cannot be pushed, so the boss is stopped
- * at the contact and its patrol direction reversed. Boss contact (inclusive
- * edge touch) is recorded without clearing contact detected during player
- * movement. Still no damage application.
- *
- * <p><b>Task 08 scope.</b> Adds automatic firing and the bullet/drop lifecycle
- * that does not yet deal incoming damage. While playing, a private
- * {@link #advanceFiring(double)} helper drains an interval accumulator
- * ({@link #fireRemaining}) so a nose-centered, upward bullet is spawned at a
- * regular {@link GameConfig#FIRE_INTERVAL} cadence without drift, capturing the
- * player's current damage and boosted flag at firing time (so existing bullets
- * never change when a buff later starts or expires). A private
- * {@link #moveAndResolveBullets(double)} helper advances each live bullet, lets
- * it damage the boss at most once on a positive-area hit (then removes it), and
- * removes any bullet fully above the playfield. A private
- * {@link #advanceAndCollectDrops(double)} helper advances the existing drops,
- * collects every drop overlapping the player exactly once in stable (forward)
- * list order, and removes drops fully below the playfield. Collection runs
- * before any incoming-damage resolution.
- *
- * <p><b>Task 11 scope.</b> Completes the authoritative run. Each step now drains
- * a pending N exactly once (ignoring it during a countdown or a frozen terminal
- * state), applies the stage-at-step-start N shortcut through {@link #applySkip(int)}
- * (cap health to the next threshold, never heal; final stage zeroes the boss),
- * and resolves the outcome through {@link #resolveOutcome()} AFTER every collision:
- * loss takes precedence over victory on simultaneous deaths, otherwise a zero
- * boss health wins and freezes the simulation with an immutable reward computed
- * once as {@code 1 + floor(elapsedSeconds / 60)} (N wins earn the identical
- * reward). A terminal outcome returns from the step before stage progression or
- * {@code finishStep}, so no new attack starts on a decided run while the final
- * step's collisions are still resolved. The {@link BuffSpawner} is now wired into
- * the run (Task 10) and ordinary and skipped stage transitions share the same
- * {@link #progressStage()} code path.
- *
- * <p>Persistence (points/upgrades/save) and all GUI concerns are intentionally
- * out of scope here (GAME_SPEC 10; ARCHITECTURE 8): the model exposes the reward
- * and never performs file IO.
+ * <p>{@link #update(double, InputState)} handles countdown, movement,
+ * automatic firing, hazards, collectibles, stage progression, and terminal
+ * outcomes in fixed simulation steps. Boss contact includes edge touches;
+ * collision resolution keeps the player outside the boss and playfield edges.
+ * The N shortcut uses the same stage and victory rules as ordinary play.
+ * Rewards are computed once per win and exposed to the UI for persistence.
  *
  * <p>Time is in double seconds; coordinates are logical pixels (top-left
  * origin, x right, y down). {@code dt} must be finite and non-negative; it is
@@ -103,11 +49,7 @@ public class GameModel {
     private double fireRemaining = 0.0;
     private int victoryReward = 0;
 
-    /**
-     * Set true during a step when the player touches or overlaps the boss.
-     * Reset at the beginning of each simulation step. Consumed by later damage
-     * tasks (09); no effect on its own in Task 07B.
-     */
+    /** True when the player touches or overlaps the boss in the current step. */
     private boolean bossContact;
 
     /**
@@ -165,7 +107,7 @@ public class GameModel {
         return attacks;
     }
 
-    /** Buff spawner for follow-up tasks (not part of the public spec getter set, kept package-visible). */
+    /** Package-visible access to the spawner for logic tests. */
     BuffSpawner getSpawner() {
         return spawner;
     }
@@ -182,8 +124,7 @@ public class GameModel {
 
     /**
      * Whether the player touched or overlapped the boss during the most recent
-     * simulation step. Package-private read-only accessor for tests and the
-     * future damage step; no damage is applied in Task 07B (ARCHITECTURE 2/7).
+     * simulation step. Package-private read-only accessor for logic tests.
      */
     boolean isBossContact() {
         return bossContact;
@@ -221,16 +162,7 @@ public class GameModel {
         }
     }
 
-    /**
-     * Advances exactly one fixed simulation step. Task 07A/07B/07C implement the
-     * per-step countdown and, while playing, the gameplay-time/timer
-     * bookkeeping, axis-separated player movement with inclusive boss-contact
-     * resolution (see {@link #movePlayer(double, InputState)}), and boss
-     * movement with safe player collision resolution (see
-     * {@link #moveBoss(double)}). The remaining ARCHITECTURE 7 steps
-     * (collisions/damage, attacks, spawns, progression, terminal resolution) are
-     * intentionally omitted until later tasks.
-     */
+    /** Advances countdown or one complete playing step in collision order. */
     private void advanceOneStep(double step, InputState input) {
         // Reset the boss-contact flag at the beginning of every step.
         bossContact = false;
@@ -275,17 +207,17 @@ public class GameModel {
         // (5) Boss movement with safe player collision resolution. The boss
         //     lock used inside moveBoss is read from the attack controller's
         //     CURRENT (pre-advance) state, so a laser still warning/active
-        //     keeps the boss stationary this step (Task 09A).
+        //     keeps the boss stationary this step.
         moveBoss(step);
         // (6) Advance the attack controller AFTER movement so a newly created
         //     attack captures the boss's updated position, the current stage,
-        //     and the current player center x (Task 09A). This moves existing
+        //     and the current player center x. This moves existing
         //     hazards and may launch the next attack once a cooldown elapses.
         attacks.advance(step, stage, boss, player.getX() + GameConfig.PLAYER_WIDTH / 2.0);
         // (6b) Advance the buff spawner for the CURRENT stage and add any newly
         //      due drops to the live collection before they are moved/collected
         //      this step. The spawner owns only the forward-looking schedule; the
-        //      model owns the spawned drops (ARCHITECTURE 6/7 step 4; Task 10).
+        //      model owns the spawned drops.
         powerUps.addAll(spawner.advance(step));
         // (5) Shooting: automatic firing from the nose using the interval
         //     accumulator so a bullet spawns every FIRE_INTERVAL with no drift.
@@ -302,13 +234,13 @@ public class GameModel {
         //     authoritative step order (collect, then bullet-vs-boss) holds.
         moveAndResolveBullets(step);
         // (8) Resolve incoming boss-contact and active-laser damage onto the
-        //     player (Task 09B). Boss contact is processed before the active
+        //     player. Boss contact is processed before the active
         //     laser inside this helper. Runs AFTER drops are collected and
         //     bullets resolved, and BEFORE the attack step is closed so a laser
         //     that finishes this step still deals its final contact first.
         resolveBossAndLaserHits();
         // (9) Resolve asteroid/player collisions in spawn order and remove the
-        //     asteroids that a hit consumes (Task 09C). Runs AFTER the boss and
+        //     asteroids that a hit consumes. Runs AFTER the boss and
         //     laser hits so a hit that already granted immunity this step makes
         //     a subsequent asteroid IGNORED (at most one shield/life spent per
         //     step), and BEFORE the attack step is closed so removing the last
@@ -317,11 +249,11 @@ public class GameModel {
         // (10) All collisions for this step are now resolved (GAME_SPEC 9). Apply a
         //      pending N shortcut first, using the stage captured at the START of
         //      this step so a skip caps health to the next threshold (or zeroes it
-        //      in the final stage) and shares the ordinary stage-entry logic (Task 11).
+        //      in the final stage) and shares the ordinary stage-entry logic.
         if (skipRequested) {
             applySkip(stageAtStepStart);
         }
-        // (10b) Decide the run outcome after every collision (Task 11). Loss takes
+        // (10b) Decide the run outcome after every collision. Loss takes
         //       precedence over victory even when both the boss and the player are
         //       at zero this step. A terminal outcome freezes the simulation: the
         //       stage progression and attack close below are skipped so no NEW
@@ -333,7 +265,7 @@ public class GameModel {
         //      crossed stage once in ascending order. This runs AFTER bullets
         //      have damaged the boss so a stage change reflects this step's HP,
         //      and BEFORE the attack step is closed so a fresh cooldown uses the
-        //      resulting stage (ARCHITECTURE 7 step 7; GAME_SPEC 5; Task 10).
+        //      resulting stage.
         progressStage();
         // (12) Close the attack step exactly once using the (possibly advanced)
         //      stage: a finished laser or an emptied asteroid wave clears and a
@@ -343,7 +275,7 @@ public class GameModel {
         attacks.finishStep(stage);
     }
 
-    // ---- N shortcut and terminal outcomes (Task 11) ----------------------
+    // ---- N shortcut and terminal outcomes --------------------------------
 
     /**
      * Applies one N shortcut request using the stage captured at the start of the
@@ -430,7 +362,7 @@ public class GameModel {
         return (int) reward;
     }
 
-    // ---- Stage progression (Task 10) -------------------------------------
+    // ---- Stage progression -----------------------------------------------
 
     /**
      * Derives the boss stage from its current health and applies any forward
@@ -566,7 +498,7 @@ public class GameModel {
 
         // (8) Final inclusive contact check, including when the player is
         //     stationary (e.g. the boss is the mover, or the player rests on
-        //     an edge). No damage is applied here (Task 09).
+        //     an edge). No damage is applied here.
         if (inclusiveContact(player.bounds(), boss.collisionBounds())) {
             bossContact = true;
         }
@@ -574,7 +506,7 @@ public class GameModel {
 
     /**
      * Advances the boss for one fixed step and resolves any resulting overlap
-     * with the player safely (ARCHITECTURE 7 step 3, Task 07C).
+     * with the player safely.
      *
      * <p>The boss's old x is captured, then {@link Boss#advance(double, boolean)}
      * runs unless the attack controller locks boss movement. If the advanced boss
@@ -591,7 +523,7 @@ public class GameModel {
      * field edge, the boss instead stops against the player and reverses
      * leftward. Symmetric logic applies for leftward travel and the left edge.
      * A boss that did not move (stationary lock or zero displacement) does not
-     * push the player. No damage is applied (Task 09).
+     * push the player. No damage is applied here.
      *
      * @param dt the fixed step length in seconds
      */
@@ -605,7 +537,8 @@ public class GameModel {
         // STEP 3: read fresh bounds and detect contact / overlap.
         Rectangle2D.Double bossBounds = boss.collisionBounds();
         Rectangle2D.Double playerBounds = player.bounds();
-        // Inset between the boss's visual top-left and its collision box edges.
+        // Offsets also keep the push/reversal calculations valid if the collision
+        // geometry changes in the future; currently it matches the visual bounds.
         double insetLeft = bossBounds.x - boss.getX();
         double offsetRight = bossBounds.getMaxX() - boss.getX();
         if (inclusiveContact(playerBounds, bossBounds)) {
@@ -640,7 +573,7 @@ public class GameModel {
         // STEP 7: delta == 0 - the boss did not move, so no push is applied.
     }
 
-    // ---- Firing and bullet/drop lifecycle (Task 08) ----------------------
+    // ---- Firing and bullet/drop lifecycle --------------------------------
 
     /**
      * Drains the firing interval accumulator and spawns due bullets. Each step
@@ -738,7 +671,7 @@ public class GameModel {
         powerUps.addAll(survivors);
     }
 
-    // ---- Incoming damage resolution (Task 09B) ---------------------------
+    // ---- Incoming damage resolution --------------------------------------
 
     /**
      * Applies incoming damage to the player from the two sources resolved in
@@ -780,7 +713,7 @@ public class GameModel {
         }
     }
 
-    // ---- Asteroid collision resolution (Task 09C) ------------------------
+    // ---- Asteroid collision resolution -----------------------------------
 
     /**
      * Resolves collisions between the live asteroids and the player, removing
@@ -857,9 +790,8 @@ public class GameModel {
 
     /**
      * Adds a drop directly to the live collection. Package-private,
-     * documentation-only test fixture used to seed an exact drop for the
-     * collection rules while {@link BuffSpawner} wiring is still deferred to
-     * Task 10. Not part of any public contract and never used by the running game.
+     * test fixture used to seed an exact drop for the collection rules. It is
+     * never used by the running game.
      *
      * @param drop the power-up to seed (must not be null)
      */

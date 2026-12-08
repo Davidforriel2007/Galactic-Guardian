@@ -11,16 +11,11 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for the Task 07A foundation of {@link GameModel}
- * (ARCHITECTURE 7).
+ * Logic tests for {@link GameModel}.
  *
- * <p>Covers run initialization (player bottom center, boss top center, stage
- * 1, COUNTDOWN state, zero elapsed time, owned controllers and empty
- * collections), the countdown behaviour (timer decreases, switches to PLAYING
- * at expiry without running gameplay during the switching step), elapsed
- * gameplay-time accounting while PLAYING, and the dt contract (zero dt is a
- * no-op; negative/NaN/infinite dt are rejected). No Swing, no sleeps; all
- * time is driven with deterministic dt values.
+ * <p>Covers initialization, movement, collisions, attacks, collectibles,
+ * stage progression, shortcuts, win/loss outcomes, and timing. No Swing or
+ * sleeping is required; tests drive the model with deterministic time steps.
  */
 class GameModelTest {
 
@@ -196,7 +191,7 @@ class GameModelTest {
         assertTrue(!input.consumeSkip(), "model must consume the pending skip");
     }
 
-    // ---- Task 07B: player movement --------------------------------------
+    // ---- Player movement -------------------------------------------------
 
     /** Per-step axial displacement in pixels. */
     private static final double STEP_MOVE = GameConfig.PLAYER_SPEED * GameConfig.STEP_SECONDS;
@@ -392,7 +387,7 @@ class GameModelTest {
         assertFalse(m.isBossContact(), "contact flag resets when not touching");
     }
 
-    // ---- Task 07C: boss movement and safe player collision resolution ----
+    // ---- Boss movement and player collision resolution -------------------
 
     /** Per-step boss displacement in pixels. */
     private static final double BOSS_MOVE = GameConfig.BOSS_SPEED * GameConfig.STEP_SECONDS;
@@ -531,7 +526,7 @@ class GameModelTest {
                 "boss remains fully inside the playfield bounds");
     }
 
-    // ---- Task 08: automatic firing, bullets, and drop collection ---------
+    // ---- Automatic firing, bullets, and drop collection ------------------
 
     /** Drives {@code steps} fixed simulation steps with idle input. */
     private static void drive(GameModel m, int steps) {
@@ -697,7 +692,7 @@ class GameModelTest {
         assertTrue(m.getPowerUps().isEmpty());
     }
 
-    // ---- Task 09A: attack-controller integration -------------------------
+    // ---- Attack-controller integration -----------------------------------
 
     /** Drives the model a single fixed simulation step with the given input. */
     private static void step(GameModel m, InputState in) {
@@ -796,7 +791,7 @@ class GameModelTest {
         assertTrue(m.getAttacks().getLaser() == null, "no laser while cooling down");
     }
 
-    // ---- Task 09B: boss contact and active laser damage ------------------
+    // ---- Boss contact and active laser damage ----------------------------
 
     /** Fresh model driven into PLAYING with zero shields so every hit consumes a life. */
     private static GameModel enterPlayingNoShield() {
@@ -936,7 +931,7 @@ class GameModelTest {
                 "immunity granted this step must not be decremented by it");
     }
 
-    // ---- Task 09C: asteroid collision resolution -------------------------
+    // ---- Asteroid collision resolution -----------------------------------
 
     /**
      * Fresh model driven into PLAYING with a chosen starting shield count. The
@@ -1105,7 +1100,7 @@ class GameModelTest {
                 "finishStep after the last asteroid removal begins a fresh cooldown");
     }
 
-    // ---- Task 09D: hazard collision integration ordering ------------------
+    // ---- Hazard collision ordering ---------------------------------------
 
     /**
      * Drops a buff at the player's current center so it is collected on the very
@@ -1218,7 +1213,7 @@ class GameModelTest {
 
     @Test
     void movementShootingAndCollectionCoexistInOneStep() {
-        // Confirms the Task 07/08 movement, firing and collection behaviour is
+        // Confirms movement, firing and collection behaviour is
         // preserved alongside the 09 hazard ordering: an idle player parked clear of
         // every hazard fires a bullet, collects a shield, and takes no damage.
         GameModel m = enterPlaying();
@@ -1233,7 +1228,7 @@ class GameModelTest {
         assertFalse(m.isBossContact(), "player is clear of the boss");
     }
 
-    // ---- Task 10: stage progression, spawner wiring, cooldown ordering ----
+    // ---- Stage progression, spawner wiring, cooldown ordering ------------
 
     /**
      * Fresh model driven into PLAYING with the player parked at the far-left so
@@ -1476,7 +1471,7 @@ class GameModelTest {
         assertTrue(m.getAttacks().getAsteroids().isEmpty(), "no asteroids started by the transition");
     }
 
-    // ---- Task 11: outcomes, N shortcut, rewards and frozen terminal state ----
+    // ---- Outcomes, N shortcut, rewards and frozen terminal state ---------
 
     /** A bullet fixture at the boss's CURRENT center that deals {@code damage} this step. */
     private static void seedLethalBullet(GameModel m, int damage) {

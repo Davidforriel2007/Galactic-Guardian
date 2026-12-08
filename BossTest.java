@@ -189,7 +189,7 @@ class BossTest {
                 "overshoot must fully expire the transition, never resurrect it");
     }
 
-    // ---- Package-private patrol accessors (Task 07C) ---------------------
+    // ---- Package-private patrol accessors --------------------------------
 
     @Test
     void getPatrolDirectionReflectsConstructorAndEdgeReversals() {
