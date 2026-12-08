@@ -2,7 +2,7 @@
 
 A 2-D single-player space shooter written in Java Swing. Pilot a spacecraft,
 auto-fire at a horizontally patrolling boss, survive three health-based stages,
-collect buffs, and win by defeating the boss. A persistent upgrade shop is the
+collect buffs, and win by defeating the boss. A session upgrade shop is the
 named engineering twist.
 
 ## Requirements
@@ -57,19 +57,17 @@ commands above use a single `-cp` argument and run unchanged.
   asteroids. Damage priority is immortal → hit immunity → shield → life, with a
   2-second hit-immunity timer after a shield or life loss.
 - Victory reward = `1 + floor(elapsed_play_seconds / 60)` points, awarded once
-  per run and saved. Loss awards nothing. If lives hit 0 in the same step as the
+  per run. Loss awards nothing. If lives hit 0 in the same step as the
   boss, the run is a loss.
 
-## Persistent upgrade shop (twist)
+## Session upgrade shop (twist)
 
 - From the title screen, open the Shop to spend points earned on wins.
-- Buy permanent **bullet damage** (+1 up to the cap) and **starting shields**
+- Buy **bullet damage** (+1 up to the cap) and **starting shields**
   (up to 3). Purchases validate funds and caps first and change nothing if
-  rejected. Upgrades apply to subsequent fresh runs.
-- Progress (points, bullet damage, starting shields) is stored in `progress.txt`
-  in this folder via a Java Properties file, saved atomically after each
-  victory and successful purchase. A missing or malformed file falls back to
-  safe defaults.
+  rejected. Upgrades apply to subsequent fresh runs in the same app session.
+- Points and upgrades are kept only in memory. Closing the game discards them;
+  the next launch starts with 0 points, base bullet damage, and 1 shield.
 
 ## Artwork
 

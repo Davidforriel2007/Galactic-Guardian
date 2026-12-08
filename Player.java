@@ -2,7 +2,7 @@ import java.awt.geom.Rectangle2D;
 
 /**
  * Player is the authoritative model object for the player spacecraft's
- * persistent run state and all protection logic (GAME_SPEC 3, 7, 8;
+ * run state and all protection logic (GAME_SPEC 3, 7, 8;
  * ARCHITECTURE 4).
  *
  * <p>The Player owns its position, facing, three fixed lives, a capped shield
@@ -59,7 +59,7 @@ public class Player {
      *
      * @param x              top-left x coordinate in logical pixels
      * @param y              top-left y coordinate in logical pixels
-     * @param baseDamage     permanent bullet damage before any damage buff
+     * @param baseDamage     bullet damage before any damage buff
      * @param startingShields initial shield charges (clamped to 0..3)
      */
     public Player(double x, double y, int baseDamage, int startingShields) {

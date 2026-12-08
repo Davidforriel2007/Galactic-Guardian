@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Twist-specific unit tests for {@link Progress} (GAME_SPEC 10; ARCHITECTURE 8).
  *
- * <p>Verifies the persistent upgrade shop rules: default state, constructor
+ * <p>Verifies the session upgrade shop rules: default state, constructor
  * range validation, successful and rejected purchases (cap checked before
  * funds, exact configured deduction, level increments by one, rejected
  * purchases change nothing), and reward handling that rejects negative awards

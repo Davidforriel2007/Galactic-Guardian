@@ -1,28 +1,15 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Additional GAME_SPEC 10/14 twist regression tests tying the persistent
- * upgrade shop to live runs and to the N-shortcut victory reward. They confirm
- * that an N-victory reward can be banked and reloaded, that purchased upgrades
- * are reflected in the next fresh {@link GameModel}, and that rejected
- * purchases leave the saved file untouched. All IO happens inside a JUnit
- * {@code @TempDir}; the real {@code progress.txt} is never written.
+ * Regression tests tying the session upgrade shop to live runs and to the
+ * N-shortcut victory reward. New {@link Progress} instances model a fresh
+ * application launch; no save file is involved.
  */
 class ProgressionTwistRegressionTest {
-
-    @TempDir
-    Path tempDir;
-
-    private Path file(String name) {
-        return tempDir.resolve(name);
-    }
 
     /** Drives a model to victory via the final-stage N shortcut and returns its reward. */
     private static int nVictoryReward() {
@@ -39,19 +26,14 @@ class ProgressionTwistRegressionTest {
     }
 
     @Test
-    void nShortcutVictoryRewardIsBankableAndPersists() throws IOException {
+    void nShortcutVictoryRewardCanFundAnUpgradeThisSession() {
         int reward = nVictoryReward();
-        SaveManager sm = new SaveManager(file("progress.txt"));
-
-        Progress p = sm.load(); // missing file -> defaults
+        Progress p = new Progress();
         p.award(reward);
-        sm.save(p);
-
-        Progress reloaded = sm.load();
-        assertEquals(reward, reloaded.getPoints(),
-                "the N-shortcut victory reward must survive save/reload exactly");
-        assertEquals(GameConfig.BASE_DAMAGE, reloaded.getBulletDamage(),
-                "an unspent reward leaves permanent damage at base");
+        assertEquals(reward, p.getPoints());
+        assertSame(UpgradeResult.SUCCESS, p.buyDamage());
+        assertEquals(reward - GameConfig.DAMAGE_COST, p.getPoints());
+        assertEquals(GameConfig.BASE_DAMAGE + 1, p.getBulletDamage());
     }
 
     @Test
@@ -69,7 +51,7 @@ class ProgressionTwistRegressionTest {
         }
         int bulletDamage = nextRun.getBullets().get(0).getDamage();
         assertEquals(p.getBulletDamage(), bulletDamage,
-                "the fresh run's bullets use the purchased permanent damage");
+                "the fresh run's bullets use the purchased session damage");
         assertEquals(GameConfig.BASE_DAMAGE + 1, bulletDamage);
     }
 
@@ -87,18 +69,22 @@ class ProgressionTwistRegressionTest {
     }
 
     @Test
-    void rejectedPurchaseLeavesSavedProgressUnchanged() throws IOException {
-        SaveManager sm = new SaveManager(file("progress.txt"));
+    void freshSessionStartsFromDefaultsAfterPreviousSessionUpgrades() {
+        Progress previousSession = new Progress(5, GameConfig.BASE_DAMAGE, 1);
+        assertSame(UpgradeResult.SUCCESS, previousSession.buyDamage());
+
+        Progress freshSession = new Progress();
+        assertEquals(0, freshSession.getPoints());
+        assertEquals(GameConfig.BASE_DAMAGE, freshSession.getBulletDamage());
+        assertEquals(1, freshSession.getStartingShields());
+    }
+
+    @Test
+    void rejectedPurchaseLeavesSessionProgressUnchanged() {
         Progress p = new Progress(0, GameConfig.BASE_DAMAGE, 1); // no points at all
-        sm.save(p);
-
-        UpgradeResult before = p.buyDamage();
-        assertSame(UpgradeResult.INSUFFICIENT_POINTS, before, "no funds -> rejected");
-        sm.save(p);
-
-        Progress reloaded = sm.load();
-        assertEquals(0, reloaded.getPoints(), "rejected purchase changed nothing");
-        assertEquals(GameConfig.BASE_DAMAGE, reloaded.getBulletDamage());
+        assertSame(UpgradeResult.INSUFFICIENT_POINTS, p.buyDamage());
+        assertEquals(0, p.getPoints(), "rejected purchase changed nothing");
+        assertEquals(GameConfig.BASE_DAMAGE, p.getBulletDamage());
     }
 
     @Test

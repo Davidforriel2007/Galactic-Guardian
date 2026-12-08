@@ -1,22 +1,17 @@
 import java.awt.CardLayout;
-import java.io.IOException;
 import javax.swing.JFrame;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 
 /**
- * GameFrame is the single application window and the owner of the persistent
- * progression and the screens (GAME_SPEC 2; ARCHITECTURE 3). It uses one
+ * GameFrame is the single application window and the owner of session-only
+ * progression and the screens. It uses one
  * {@link JFrame} with a {@link CardLayout} that swaps between the
  * {@link MenuPanel} (TITLE), {@link GamePanel} (GAME) and {@link ShopPanel}
  * (SHOP) cards. The window is a fixed size to avoid early scaling bugs.
  *
- * <p>Lifecycle: the constructor loads {@link Progress} exactly once through
- * {@link SaveManager}, builds each panel once, and shows the title. Loading
- * and saving never crash the app: a read/write {@link IOException} is reported
- * to the user with a dialog and the in-memory state stays usable (defaults on
- * load failure; current values retained on save failure).</p>
+ * <p>The constructor creates fresh {@link Progress}, builds each panel once,
+ * and shows the title. Points and upgrades remain available across runs in
+ * this window, then disappear when the application closes.</p>
  *
  * <p>{@link #startGame()} snapshots the current upgrades into a fresh
  * {@link GameModel}, stops the previous run and shows the game card.
@@ -38,19 +33,14 @@ public class GameFrame extends JFrame {
     private final ShopPanel shopPanel;
 
     private final Progress progress;
-    private final SaveManager saveManager;
     private final AssetManager assetManager;
 
-    /**
-     * Builds the frame, loads progress once (reporting any IO failure), and
-     * constructs the three panels. The title card is shown by default.
-     */
+    /** Builds the frame with fresh progress and shows the title card. */
     public GameFrame() {
         super("Space Boss Shooter");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-        this.saveManager = new SaveManager(SaveManager.DEFAULT_PATH);
-        this.progress = loadProgressOrReport();
+        this.progress = new Progress();
 
         this.assetManager = new AssetManager();
 
@@ -104,34 +94,28 @@ public class GameFrame extends JFrame {
         cards.show(root, CARD_SHOP);
     }
 
-    // --- Persistence-facing operations -----------------------------------
+    // --- Session progression ---------------------------------------------
 
     /**
-     * Credits a victory reward exactly once (the panel guards duplicate
-     * notifications with its terminal flag), persists it and reports any save
-     * IO failure visibly without rolling back the in-memory award.
+     * Credits a victory reward once per run. The panel guards duplicate
+     * notifications with its terminal flag.
      *
      * @param reward nonnegative points earned by the finished run
      */
     public void acceptVictory(int reward) {
         progress.award(reward);
-        saveOrReport();
     }
 
     /**
      * Attempts to purchase a bullet-damage upgrade. Delegates the validated
-     * mutation to {@link Progress#buyDamage()}; on {@link UpgradeResult#SUCCESS}
-     * it persists the new state and refreshes the shop display. Rejections
-     * change nothing and are not saved. A save {@link IOException} is reported
-     * visibly while the in-memory purchase is kept (no rollback), per
-     * GAME_SPEC 10 and ARCHITECTURE 3/8.
+     * mutation to {@link Progress#buyDamage()} and refreshes the shop display
+     * on success. Rejections change nothing.
      *
      * @return the outcome of the attempt
      */
     public UpgradeResult buyDamage() {
         UpgradeResult result = progress.buyDamage();
         if (result == UpgradeResult.SUCCESS) {
-            saveOrReport();
             shopPanel.refresh(progress);
         }
         return result;
@@ -140,50 +124,15 @@ public class GameFrame extends JFrame {
     /**
      * Attempts to purchase a starting-shield upgrade. Behaves exactly like
      * {@link #buyDamage()}: validated mutation is delegated to
-     * {@link Progress#buyShield()}, and only a successful purchase is saved and
-     * reflected in a refreshed shop.
+     * {@link Progress#buyShield()}, then reflected in the shop on success.
      *
      * @return the outcome of the attempt
      */
     public UpgradeResult buyShield() {
         UpgradeResult result = progress.buyShield();
         if (result == UpgradeResult.SUCCESS) {
-            saveOrReport();
             shopPanel.refresh(progress);
         }
         return result;
-    }
-
-    // --- IO helpers (never throw out of the UI layer) --------------------
-
-    private Progress loadProgressOrReport() {
-        try {
-            return saveManager.load();
-        } catch (IOException ex) {
-            reportIO("Could not read saved progress. Starting with defaults.", ex);
-            return new Progress();
-        }
-    }
-
-    private void saveOrReport() {
-        try {
-            saveManager.save(progress);
-        } catch (IOException ex) {
-            reportIO("Progress could not be saved; the current game still works.", ex);
-        }
-    }
-
-    // Shows a non-blocking-safe warning and mirrors it to stderr for logging.
-    private void reportIO(String message, Exception cause) {
-        System.err.println(message + " (" + cause + ")");
-        if (SwingUtilities.isEventDispatchThread() && isDisplayAvailable()) {
-            JOptionPane.showMessageDialog(this, message, "Save/Load Warning",
-                    JOptionPane.WARNING_MESSAGE);
-        }
-    }
-
-    // Headless-safe check so dialogs are only attempted when a GUI exists.
-    private boolean isDisplayAvailable() {
-        return !java.awt.GraphicsEnvironment.isHeadless();
     }
 }

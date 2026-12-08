@@ -1,8 +1,7 @@
 /**
- * Progress holds the persistent upgrade and progression data for
- * Space Boss Shooter (GAME_SPEC 10; ARCHITECTURE 8). It is pure model state:
- * no Swing, no file IO, no system clocks. The single live instance is owned by
- * the frame layer; persistence is the separate responsibility of SaveManager.
+ * Progress holds points and upgrades for one application session. It is pure
+ * model state with no Swing, file IO, or system clocks. The frame owns one live
+ * instance, and a new frame starts with default values.
  *
  * <p>Purchasing rules (GAME_SPEC 10): a purchase checks the configured cap
  * first and then the available funds. A successful purchase deducts the exact
@@ -30,7 +29,7 @@ public final class Progress {
      * points, damage within configured bounds, shields 1 to the shield cap).
      *
      * @param points          available currency, must be nonnegative
-     * @param bulletDamage    permanent bullet damage, within
+     * @param bulletDamage    session bullet damage, within
      *                        {@link GameConfig#BASE_DAMAGE} to
      *                        {@link GameConfig#MAX_DAMAGE} inclusive
      * @param startingShields starting shield count, 1 to
@@ -61,18 +60,18 @@ public final class Progress {
         return points;
     }
 
-    /** @return the permanent bullet damage applied to fresh runs */
+    /** @return the bullet damage applied to fresh runs in this session */
     public int getBulletDamage() {
         return bulletDamage;
     }
 
-    /** @return the permanent starting shield count applied to fresh runs */
+    /** @return the starting shield count applied to fresh runs in this session */
     public int getStartingShields() {
         return startingShields;
     }
 
     /**
-     * Attempts to buy one permanent bullet-damage level. Checks the damage cap
+     * Attempts to buy one bullet-damage level for this session. Checks the cap
      * first, then the funds. On success deducts {@link GameConfig#DAMAGE_COST}
      * points and increases damage by one; on rejection changes nothing.
      *
@@ -93,7 +92,7 @@ public final class Progress {
     }
 
     /**
-     * Attempts to buy one permanent starting-shield level. Checks the shield
+     * Attempts to buy one starting-shield level for this session. Checks the shield
      * cap first, then the funds. On success deducts
      * {@link GameConfig#SHIELD_COST} points and increases starting shields by
      * one; on rejection changes nothing.

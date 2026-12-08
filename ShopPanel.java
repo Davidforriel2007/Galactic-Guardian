@@ -21,9 +21,9 @@ import javax.swing.JPanel;
  *
  * <p>The panel renders the points balance, both upgrade levels with their
  * configured costs and caps, and a Back button that returns to the title. The
- * purchase buttons call {@link GameFrame#buyDamage()} / {@link
- * GameFrame#buyShield()}, which perform the validated purchase, persist on
- * success and refresh this panel; the frame also returns the {@link
+     * purchase buttons call {@link GameFrame#buyDamage()} / {@link
+     * GameFrame#buyShield()}, which perform the validated purchase and refresh
+     * this panel; the frame also returns the {@link
  * UpgradeResult} so the panel can surface why a purchase was rejected
  * (insufficient points or already at cap). This panel never mutates
  * {@link Progress} directly and performs no file IO itself.</p>
@@ -132,7 +132,7 @@ public class ShopPanel extends JPanel {
     }
 
     private void onBuyDamage() {
-        // The frame performs the validated purchase, saves on success and calls
+        // The frame performs the validated purchase and calls
         // refresh(progress) which clears this label; we set a status only for a
         // rejected attempt so the player sees why nothing changed (GAME_SPEC 10).
         UpgradeResult result = frame.buyDamage();

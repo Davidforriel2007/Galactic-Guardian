@@ -4,7 +4,12 @@
 
 This is the authoritative gameplay specification. Implement a complete playable Java Swing game, not a prototype. MUST means mandatory. DEFAULT means an explicit implementation assumption; retain it unless the user changes it. TUNABLE means the agent may adjust the value for balance, without changing the rules. Do not silently omit features, substitute simpler mechanics, or add unrelated features. If a requirement conflicts with an assignment instruction or a later implementation contract, report the conflict to the user before changing it. Implement incrementally, compile and test after each task. Do not claim tests or playtesting passed unless actually performed. This document specifies behavior, not a mandatory class decomposition.
 
-**Named engineering twist: Persistent Upgrade and Progression System.**
+**Named engineering twist in the current game: Session Upgrade and Progression System.**
+
+**Current user override:** Progress is kept only while the game window is open.
+Closing the application discards points and upgrades; every launch starts from
+defaults. Historical persistence instructions below describe the earlier plan
+and no longer apply to the current implementation.
 
 ## 0.1. Required starter-code familiarization (before implementation)
 

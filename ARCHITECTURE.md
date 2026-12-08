@@ -1,5 +1,9 @@
 # ARCHITECTURE.md — Space Boss Shooter
 
+> Current user override: Progress is session-only. GameFrame creates fresh
+> progress on launch and does not load or save a file. Persistence descriptions
+> below are historical design notes.
+
 ## 0. Authority and scope
 Read GAME_SPEC.md first. It is authoritative for gameplay; this document defines code organization and interfaces. Report conflicts rather than silently changing rules. Implement only the assigned task, preserve existing interfaces, compile and test after each task. This is a design, not evidence of implemented or tested code. Starter verification has been reported complete by the student. Replace the demo implementation; retain Main.java and GamePanel.java names. Remove Sprite.java and PixelSprite.java only when their demo callers have been replaced. Do not use the demo images in the final game.
 

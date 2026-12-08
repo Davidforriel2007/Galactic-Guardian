@@ -57,7 +57,7 @@ public class GameModel {
      * playfield and the boss at the top center; both run state and stage
      * reflect a brand-new game in the pre-play countdown.
      *
-     * @param baseDamage     permanent bullet damage carried by the player
+     * @param baseDamage     session upgrade damage carried by the player
      * @param startingShields initial shield charges for the player
      * @param random         RNG injected into the buff spawner (never null)
      */
