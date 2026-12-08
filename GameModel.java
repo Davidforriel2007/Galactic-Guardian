@@ -529,7 +529,7 @@ public class GameModel {
         double dx = scale * mx;
         double dy = scale * my;
 
-        Rectangle2D.Double bossBounds = boss.bounds();
+        Rectangle2D.Double bossBounds = boss.collisionBounds();
         double minX = 0.0;
         double maxX = GameConfig.FIELD_WIDTH - GameConfig.PLAYER_WIDTH;
         double minY = 0.0;
@@ -567,7 +567,7 @@ public class GameModel {
         // (8) Final inclusive contact check, including when the player is
         //     stationary (e.g. the boss is the mover, or the player rests on
         //     an edge). No damage is applied here (Task 09).
-        if (inclusiveContact(player.bounds(), boss.bounds())) {
+        if (inclusiveContact(player.bounds(), boss.collisionBounds())) {
             bossContact = true;
         }
     }
@@ -603,8 +603,11 @@ public class GameModel {
         boss.advance(dt, attacks.locksBossMovement());
 
         // STEP 3: read fresh bounds and detect contact / overlap.
-        Rectangle2D.Double bossBounds = boss.bounds();
+        Rectangle2D.Double bossBounds = boss.collisionBounds();
         Rectangle2D.Double playerBounds = player.bounds();
+        // Inset between the boss's visual top-left and its collision box edges.
+        double insetLeft = bossBounds.x - boss.getX();
+        double offsetRight = bossBounds.getMaxX() - boss.getX();
         if (inclusiveContact(playerBounds, bossBounds)) {
             bossContact = true;
         }
@@ -622,16 +625,16 @@ public class GameModel {
                 player.setPosition(pushedPlayerX, player.getY());
             } else {
                 // Player trapped against the right edge: stop the boss flush on it.
-                boss.setPatrol(player.getX() - GameConfig.BOSS_WIDTH, -1);
+                boss.setPatrol(player.getX() - offsetRight, -1);
             }
         } else if (delta < -EPS) {
             // STEP 6: boss moved left - push the player left, else stop & reverse.
-            double pushedPlayerX = boss.getX() - GameConfig.PLAYER_WIDTH;
+            double pushedPlayerX = bossBounds.x - GameConfig.PLAYER_WIDTH;
             if (pushedPlayerX >= 0.0) {
                 player.setPosition(pushedPlayerX, player.getY());
             } else {
                 // Player trapped against the left edge: stop the boss flush on it.
-                boss.setPatrol(playerBounds.getMaxX(), 1);
+                boss.setPatrol(playerBounds.getMaxX() - insetLeft, 1);
             }
         }
         // STEP 7: delta == 0 - the boss did not move, so no push is applied.
@@ -689,7 +692,7 @@ public class GameModel {
      * @param dt the fixed step length in seconds
      */
     private void moveAndResolveBullets(double dt) {
-        Rectangle2D.Double bossBounds = boss.bounds();
+        Rectangle2D.Double bossBounds = boss.collisionBounds();
         for (int i = bullets.size() - 1; i >= 0; i--) {
             Bullet b = bullets.get(i);
             b.advance(dt);

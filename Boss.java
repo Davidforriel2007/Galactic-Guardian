@@ -51,6 +51,28 @@ public class Boss {
         return new Rectangle2D.Double(x, y, GameConfig.BOSS_WIDTH, GameConfig.BOSS_HEIGHT);
     }
 
+    /**
+     * Centered collision hitbox at 80% of the visual width and height. Used by
+     * the model for bullet/player collision and movement blocking so the
+     * forgiving hitbox is smaller than the rendered sprite. {@link #bounds()}
+     * remains the full visual rectangle for rendering and patrol clamping.
+     *
+     * @return a fresh, positive-area collision rectangle centered on the boss
+     */
+    public Rectangle2D.Double collisionBounds() {
+        Rectangle2D.Double b = bounds();
+
+        double width = b.width * 0.8;
+        double height = b.height * 0.8;
+
+        return new Rectangle2D.Double(
+            b.x + (b.width - width) / 2,
+            b.y + (b.height - height) / 2,
+            width,
+            height
+        );
+    }
+
     public double getX() {
         return x;
     }

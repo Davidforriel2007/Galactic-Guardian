@@ -23,6 +23,14 @@ public final class GameConfig {
     public static final int PLAYER_HEIGHT = 48;
     public static final int BOSS_WIDTH = 180;
     public static final int BOSS_HEIGHT = 100;
+    /**
+     * Fraction of the boss's visual width/height used for its centered collision
+     * hitbox. The boss is drawn and patrols at its full {@link #BOSS_WIDTH} x
+     * {@link #BOSS_HEIGHT} visual size, but the player collides with a smaller,
+     * concentric box so contact matches the visible spacecraft body. 0.8 of
+     * 180x100 yields a 144x80 collision box (GAME_SPEC 3 "consistent hitboxes").
+     */
+    public static final double BOSS_HITBOX_SCALE = 0.8;
     public static final int ASTEROID_WIDTH = 72;
     public static final int ASTEROID_HEIGHT = 72;
     public static final int BULLET_WIDTH = 4;
