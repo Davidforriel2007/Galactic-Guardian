@@ -23,8 +23,8 @@ public final class GameConfig {
     public static final int PLAYER_HEIGHT = 48;
     public static final int BOSS_WIDTH = 180;
     public static final int BOSS_HEIGHT = 100;
-    public static final int ASTEROID_WIDTH = 36;
-    public static final int ASTEROID_HEIGHT = 36;
+    public static final int ASTEROID_WIDTH = 72;
+    public static final int ASTEROID_HEIGHT = 72;
     public static final int BULLET_WIDTH = 4;
     public static final int BULLET_HEIGHT = 12;
     public static final int BUFF_WIDTH = 24;

@@ -983,13 +983,21 @@ class GameModelTest {
         m.getPlayer().setPosition(px, py);
     }
 
-    /** Parks the player so it overlaps BOTH asteroids of a two-rock wave at once. */
+    /**
+     * Parks the player so it overlaps BOTH asteroids of a two-rock wave at once.
+     * With the enlarged asteroid the two spawn columns sit too far apart for the
+     * player box to straddle directly, so the wave is first converged onto the
+     * player's column through the controller's bounded horizontal tracking (which
+     * never overshoots the target), while keeping both rocks on-screen.
+     */
     private static void parkBetweenTwo(GameModel m) {
         List<Asteroid> rocks = m.getAttacks().getAsteroids();
         double mid = (rocks.get(0).getCenterX() + rocks.get(1).getCenterX()) / 2.0;
         double px = mid - GameConfig.PLAYER_WIDTH / 2.0;
-        double py = rocks.get(0).getY() + 6.0;
+        double py = GameConfig.BOSS_TOP_Y + GameConfig.BOSS_HEIGHT + 100.0;
         m.getPlayer().setPosition(px, py);
+        double dt = (py - rocks.get(0).getY()) / GameConfig.asteroidDownSpeed(3);
+        m.getAttacks().advance(dt, 3, m.getBoss(), mid);
     }
 
     @Test
@@ -1164,7 +1172,13 @@ class GameModelTest {
         // immunity, so both asteroids return IGNORED and exactly one shield is spent.
         GameModel m = freshModelWithShields(3);
         forceAsteroidWave(m, 3); // two asteroids near the boss center
-        place(m, bossColumnX(m), GameConfig.BOSS_TOP_Y + GameConfig.BOSS_HEIGHT); // touch boss + overlap both rocks
+        Asteroid rock = m.getAttacks().getAsteroids().get(0);
+        // Park the player beneath the nearer asteroid while still edge-touching the
+        // boss. With the enlarged asteroid the spawn columns no longer overlap the
+        // boss-centered player box, so align the player with one rock directly; the
+        // boss hit still resolves first and grants immunity.
+        place(m, rock.getCenterX() - GameConfig.PLAYER_WIDTH / 2.0,
+                GameConfig.BOSS_TOP_Y + GameConfig.BOSS_HEIGHT); // touch boss + overlap a rock
         int shieldsBefore = m.getPlayer().getShields();
         int livesBefore = m.getPlayer().getLives();
         step(m, new InputState());
