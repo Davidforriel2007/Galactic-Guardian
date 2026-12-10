@@ -1,0 +1,18 @@
+One of the most challenging parts of developing my game was implementing Task 09, Model Hazard Collision Resolution. The task required Qwen 3 to coordinate several existing systems, including the AttackController, Player, Boss, Laser, and Asteroid classes. Although I had already divided the overall project into smaller implementation tasks, I initially underestimated how complicated this particular task would be.
+
+My original prompt was:
+
+"Read GAME_SPEC.md sections 6–8 and ARCHITECTURE.md section 7 steps 3–6. Allowed GameModel.java, GameModelTest.java only. Preserve movement/shooting. Advance AttackController in playing steps, honor locksBossMovement before boss moves, use post-movement boss position for new attack. After collecting buffs and resolving bullets, process pending boss contact, active laser only, then asteroids in spawn order. Player.hit is sole protection authority. Remove asteroid on IMMORTAL, SHIELD_LOST or LIFE_LOST, not IGNORED. Resolve all relevant collisions even if boss HP reaches zero. Call finishStep after collisions using current stage (stage progression next task). No new immunity decrement in same step. Test boss contact while blocked, warning harmless, active beam damage, multiple simultaneous hazards consume at most one charge/life, immortal destroys asteroid, ordinary immunity leaves asteroid. Use deterministic fixtures or actual controller advancement; no public cheats. Compile all and run full JUnit discovery per spec section 16. Report and stop. "
+
+After feeding this prompt to Qwen 3, the model spent a long time reasoning but ultimately failed to complete the task. Looking back, the problem was not simply the amount of code. The prompt combined multiple dependent responsibilities, each requiring the model to understand the behavior of several existing classes. For example, resolving simultaneous collisions required understanding how Player.hit() manages shields, lives, and temporary immunity, while asteroid removal depended on the result returned by that method.
+
+My recovery approach was instead of asking the model to retry the entire task, I decided to decompose it into four smaller tasks:
+- Task 09A: AttackController integration. Connect the attack controller to GameModel and ensure boss movement respects attack restrictions.
+- Task 09B: Boss and laser collisions. Handle boss contact and active laser damage while leaving protection logic inside Player.hit().
+- Task 09C: Asteroid collisions. Process asteroids in spawn order and remove them according to the result of Player.hit().
+- Task 09D: Integration verification. Verify the execution order and test interactions involving multiple simultaneous hazards.
+I also made the instructions more restrictive. Each subtask specified which files could be modified, which existing behaviors had to be preserved, which tests were required, and where the model had to stop. This reduced the amount of reasoning required at any one time and made it easier to identify the source of a failure.
+
+This experience taught me that giving an AI agent more instructions does not necessarily make it more effective. A task can be logically correct but still be too broad for the model to implement reliably, especially when multiple classes depend on one another.
+
+Next time, I would spend more time identifying dependencies before writing implementation prompts. I would also require the model to compile and run tests after each small task instead of waiting until the entire feature is implemented. Most importantly, I learned to treat AI as a programming assistant whose output must be verified, rather than assuming that a completed response means the code is correct.
