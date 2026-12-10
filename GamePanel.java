@@ -23,7 +23,7 @@ import javax.swing.KeyStroke;
 import javax.swing.Timer;
 
 /**
- * GamePanel is the GAME screen of Space Boss Shooter (GAME_SPEC 2, 13;
+ * GamePanel is the GAME screen of Galactic Guardian (GAME_SPEC 2, 13;
  * ARCHITECTURE 3). It owns the current {@link GameModel}, one
  * {@link javax.swing.Timer}, an {@link InputState}, a monotonic clock and an
  * accumulator, and renders a fixed-size HUD above the logical playfield. It is

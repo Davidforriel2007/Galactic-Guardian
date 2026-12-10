@@ -1,4 +1,4 @@
-# GAME_SPEC.md — Space Boss Shooter
+# GAME_SPEC.md — Galactic Guardian
 
 ## 0. Instructions to the coding agent
 
@@ -8,8 +8,7 @@ This is the authoritative gameplay specification. Implement a complete playable 
 
 **Current user override:** Progress is kept only while the game window is open.
 Closing the application discards points and upgrades; every launch starts from
-defaults. Historical persistence instructions below describe the earlier plan
-and no longer apply to the current implementation.
+defaults. All progression and shop rules below apply only to the current session.
 
 ## 0.1. Required starter-code familiarization (before implementation)
 
@@ -51,17 +50,17 @@ On Windows, replace the compile classpath separator `:` with `;`. Record actual 
 
 Exactly three primary screens: TITLE, GAME, SHOP. GAME has COUNTDOWN, PLAYING, WON and LOST substates.
 
-TITLE: display game name (working title Space Boss Shooter), goal, WASD movement, automatic shooting, N shortcut including final-stage victory, and brief descriptions of all three buffs. Provide Play Game and Shop buttons. Play creates a fresh run using saved upgrades and enters COUNTDOWN. Shop opens SHOP.
+TITLE: display game name Galactic Guardian, goal, WASD movement, automatic shooting, N shortcut including final-stage victory, and brief descriptions of all three buffs. Provide Play Game and Shop buttons. Play creates a fresh run using the current session's upgrades and enters COUNTDOWN. Shop opens SHOP.
 
 COUNTDOWN: show 3, 2, 1, START in sequence. DEFAULT: one second each for numbers, START for 0.5 seconds. No movement, bullets, attacks, damage, buff drops, or gameplay time accumulation before PLAYING. Ignore N during countdown.
 
 PLAYING: update simulation and show boss health bar at top center, player lives/health bar, shield bar, elapsed gameplay time, and stage number (DEFAULT). All indicators reflect current model state. Display active timed buffs and their remaining durations (DEFAULT). Keep HUD legible and outside the collision playfield.
 
-WON/LOST: freeze gameplay and elapsed time. Display distinct You win / You lose messages and Restart and Exit buttons. Show reward on win. Restart creates a fresh run with current saved upgrades and countdown. Exit returns to TITLE, not the operating system. Do not award rewards again on repaint, restart, or exit.
+WON/LOST: freeze gameplay and elapsed time. Display distinct You win / You lose messages and Restart and Exit buttons. Show reward on win. Restart creates a fresh run with the current session's upgrades and countdown. Exit returns to TITLE, not the operating system. Do not award rewards again on repaint, restart, or exit.
 
-SHOP: show available points, current permanent damage, current starting shields, costs, limits, purchase controls, and return-to-title button. Disable or reject unaffordable/maxed purchases. Update displayed values immediately after a successful purchase. No simulation runs in shop or title.
+SHOP: show available session points, current bullet damage upgrade, current starting shields, costs, limits, purchase controls, and return-to-title button. Disable or reject unaffordable/maxed purchases. Update displayed values immediately after a successful purchase. No simulation runs in shop or title.
 
-Fresh run resets player/boss position, movement input, lives, shields (to purchased starting count), boss HP, stage, bullets, hazards, drops, all temporary effects, timers, pending attacks, and reward-awarded flag. Permanent points/upgrades survive. Ensure there is only one active game loop; repeated restarts must not multiply timers or listeners.
+Fresh run resets player/boss position, movement input, lives, shields (to purchased starting count), boss HP, stage, bullets, hazards, drops, all temporary effects, timers, pending attacks, and reward-awarded flag. Session points and upgrades survive fresh runs while the application remains open. Ensure there is only one active game loop; repeated restarts must not multiply timers or listeners.
 
 ## 3. Player and movement
 
@@ -75,7 +74,7 @@ Fresh run resets player/boss position, movement input, lives, shields (to purcha
 
 - Automatically fire upward at a regular interval during PLAYING. No shooting key required. Spawn from player nose; bullets travel straight upward and disappear outside the playfield or upon hitting boss.
 - Each bullet can damage boss only once. Only player bullets damage boss; lasers, asteroids, boss contact and buffs do not damage boss. DEFAULT: bullets pass through asteroids and do not interact with buffs or player.
-- Bullet damage = permanent damage, modified by damage buff at firing time (DEFAULT). Store damage and color on each bullet at creation; existing bullets do not change when a buff starts/expires. Clamp boss HP at zero.
+- Bullet damage = current session's upgraded damage, modified by damage buff at firing time (DEFAULT). Store damage and color on each bullet at creation; existing bullets do not change when a buff starts/expires. Clamp boss HP at zero.
 
 ## 5. Boss and stages
 
@@ -135,13 +134,13 @@ Process all relevant collisions in the current simulation step before deciding o
 
 N during PLAYING: stage 1 -> stage 2 by setting boss HP to stage 2 entry threshold; stage 2 -> stage 3 similarly; stage 3 -> boss HP zero and normal victory resolution. Use same stage-entry logic as ordinary damage. Preserve existing hazards and temporary state on nonterminal skips. DEFAULT: one transition per physical key press, not OS auto-repeat. Ignore N in countdown, menus and terminal states. No special penalty or reward reduction for using N; it is intentionally allowed to earn currency.
 
-Integer reward on victory = 1 + floor(elapsed gameplay seconds / 60). Examples: 0–59 seconds = 1; 60–119 = 2; 120–179 = 3. DEFAULT: count PLAYING time only, excluding countdown, menus and end screens. Award exactly once per run and save immediately. Formula intentionally rewards longer runs and permits shortcut farming; do not change it.
+Integer reward on victory = 1 + floor(elapsed gameplay seconds / 60). Examples: 0–59 seconds = 1; 60–119 = 2; 120–179 = 3. DEFAULT: count PLAYING time only, excluding countdown, menus and end screens. Award exactly once per run to the current session's points balance. Formula intentionally rewards longer runs and permits shortcut farming; do not change it.
 
-## 10. Persistent upgrade shop (required twist)
+## 10. Session upgrade shop (required twist)
 
-Permanent data: available integer points, permanent bullet damage, starting shield count. Initial defaults: 0 points, base damage 1, starting shields 1. Bullet damage purchase costs 1 point and increases damage by 1 up to configured cap. Shield purchase increases starting shield count by 1 up to 3, cost tunable. Validate funds and cap before any mutation. Rejected purchase changes nothing. Successful purchase deducts exact cost, updates upgrade and saves. Upgrades apply to subsequent fresh runs, not retroactively to an existing run.
+Session data: available integer points, bullet damage upgrade, and starting shield count. Every application launch starts with 0 points, base damage 1, and 1 starting shield. A bullet damage purchase costs 1 point and increases damage by 1 up to the configured cap. A shield purchase increases the starting shield count by 1 up to 3; its cost is tunable. Validate funds and cap before any mutation. A rejected purchase changes nothing. A successful purchase deducts the exact cost and updates the session's upgrade values. Use safe integer arithmetic to avoid overflow.
 
-DEFAULT persistence: Java Properties file progress.txt in working directory, keys points, bulletDamage, startingShields. Missing file -> defaults. Malformed or out-of-range data -> safe defaults for invalid fields, no crash. Validate nonnegative points, damage within configured bounds, shields 1–3. Use safe integer arithmetic (avoid overflow). Save after victory and each successful purchase, preferably write temporary file then replace original. Report save failure visibly; do not claim persistence succeeded. Keep current in-memory state usable if save fails. Tests must use temporary paths, never overwrite actual progress.txt. Closing and reopening app restores valid saved values. No network/database needed.
+Points earned from victories and upgrades bought in the shop remain available while the application is open. Purchased upgrades apply to subsequent fresh runs in that same session, including runs started with Restart or Play Game; they do not change a run already in progress. Closing the application discards all points and upgrades. Reopening it starts from the initial defaults, with no data loaded or saved to `progress.txt` or any other storage. Tests should verify purchase rules, exactly-once rewards, upgrades on a new run, and fresh defaults in a new application session.
 
 ## 11. Timing and implementation guidance
 
@@ -160,7 +159,7 @@ These are starting values, not verified playtest results. Centralize tunable val
 | Player speed | 280 px/s |
 | Boss patrol speed | 100 px/s |
 | Bullet speed / firing interval | 500 px/s / 0.15 s |
-| Base damage / max permanent damage | 1 / 3 |
+| Base damage / max upgraded damage | 1 / 3 |
 | Boss max HP | 300 (thresholds 200, 100) |
 | Stage 1 / 2 / 3 cooldown | 5 / 4 / 3 s |
 | Narrow / wide laser width | 45 / 140 px |
@@ -181,7 +180,7 @@ User creates pixel art manually. Expected filenames (DEFAULT naming): player.png
 
 ## 14. Testing and acceptance
 
-At least 10 meaningful JUnit tests of non-GUI logic, at least 3 specifically for persistent shop twist. Prefer the following coverage; group related assertions only when they test one coherent behavior. Tests must not require real-time sleeping, a window, or production save files.
+At least 10 meaningful JUnit tests of non-GUI logic, at least 3 specifically for the session upgrade shop twist. Prefer the following coverage; group related assertions only when they test one coherent behavior. Tests must not require real-time sleeping or a window.
 
 - Movement: WASD directions, diagonal normalization, bounds, boss blocks movement while contact still damages; moving boss contact; immortal cannot pass through boss.
 - Combat: bullet hits once, removes itself, reduces boss HP; asteroid cannot damage boss; bullet damage/color captured at firing.
@@ -189,14 +188,14 @@ At least 10 meaningful JUnit tests of non-GUI logic, at least 3 specifically for
 - Buffs: damage lasts 5 seconds; same-type refresh resets timer; different types coexist; stage drop limits and immortal caps; no stage 1 drops.
 - Attacks: warning harmless, active laser damages, fixed beam and stationary boss, asteroid tracks horizontally and descends, removes offscreen; correct spawn count; no overlapping attacks; cooldown after last asteroid; hazards survive stage change.
 - Progression: threshold transitions; N advances once; N final stage wins; normal boss defeat wins; zero lives loses; simultaneous deaths lose; reward boundaries and exactly-once award; restart resets transient state.
-- Twist: successful damage/shield purchase deducts correct points; insufficient funds reject; cap rejects; save/reload round trip; missing/corrupt file safe; upgrades applied on restart; N victory reward persisted.
+- Twist: successful damage/shield purchase deducts correct points; insufficient funds reject; cap rejects; upgrades applied on restart within the same session; N victory reward added exactly once to session points; a new application session starts at defaults.
 
-Manual acceptance tour: launch from README commands; inspect title and controls; start and see countdown; move in all directions and observe banking sprites; see narrow laser warning/fire; reach stage 2 and see tracking asteroid and buffs; reach stage 3 and see wide laser and two-asteroid attacks; observe shields/lives and immunity; win normally or via N; visit shop, purchase upgrade, restart and verify it; close/reopen and verify persistence; deliberately lose and restart. Verify ordinary victory without N and ordinary loss. Test repeated restart and screen navigation for duplicated timers or input issues. Verify all assets in Ed, no machine-specific paths. Record actual test counts/results and any unverified manual checks.
+Manual acceptance tour: launch from README commands; inspect title and controls; start and see countdown; move in all directions and observe banking sprites; see narrow laser warning/fire; reach stage 2 and see tracking asteroid and buffs; reach stage 3 and see wide laser and two-asteroid attacks; observe shields/lives and immunity; win normally or via N; visit shop, purchase upgrade, restart and verify it applies; close/reopen and verify points and upgrades reset to defaults; deliberately lose and restart. Verify ordinary victory without N and ordinary loss. Test repeated restart and screen navigation for duplicated timers or input issues. Verify all assets in Ed, no machine-specific paths. Record actual test counts/results and any unverified manual checks.
 
 ## 15. Submission deliverables and definition of done
 
 - Complete Java sources, Main.java, manually created image assets, JUnit tests, README.md with exact compile/run/test commands appropriate to actual workspace/JUnit version, controls and gameplay explanation.
-- Decision log: named twist at top, at least two decomposition rows devoted to twist (purchase/reward rules and persistence, optionally integration), actual decisions and test evidence, three-minute grading tour including N and shop, artwork source list at end. Follow any additional course-provided decision-log format.
+- Decision log: named twist at top, at least two decomposition rows devoted to twist (purchase/reward rules and session reset, optionally integration), actual decisions and test evidence, three-minute grading tour including N and shop, artwork source list at end. Follow any additional course-provided decision-log format.
 - All mandatory behavior implemented, tests passing, actual gameplay verified where environment permits, no known crash or unfinished feature hidden. Report blockers, missing assets, unverified behavior and balancing changes explicitly. Do not claim assignment compliance based only on this specification.
 
 

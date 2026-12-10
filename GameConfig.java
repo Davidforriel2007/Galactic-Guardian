@@ -1,6 +1,6 @@
 /**
  * GameConfig holds all shared, immutable balance and layout constants for
- * Space Boss Shooter. All numerical tuning values live here (GAME_SPEC 12).
+ * Galactic Guardian. All numerical tuning values live here (GAME_SPEC 12).
  *
  * Units: coordinates and sizes are logical pixels (top-left origin, x right,
  * y down). Time is double seconds. Speed is pixels per second. HUD sits above

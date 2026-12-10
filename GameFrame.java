@@ -37,7 +37,7 @@ public class GameFrame extends JFrame {
 
     /** Builds the frame with fresh progress and shows the title card. */
     public GameFrame() {
-        super("Space Boss Shooter");
+        super("Galactic Guardian");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         this.progress = new Progress();

@@ -12,7 +12,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 /**
- * MenuPanel is the TITLE screen of Space Boss Shooter (GAME_SPEC 2;
+ * MenuPanel is the TITLE screen of Galactic Guardian (GAME_SPEC 2;
  * ARCHITECTURE 3). It is constructed once by {@link GameFrame} inside a
  * {@link java.awt.CardLayout} and owns no game state.
  *
@@ -55,7 +55,7 @@ public class MenuPanel extends JPanel {
     }
 
     private JLabel centeredTitle() {
-        JLabel title = new JLabel("Space Boss Shooter");
+        JLabel title = new JLabel("Galactic Guardian");
         title.setForeground(Color.WHITE);
         title.setFont(new Font("SansSerif", Font.BOLD, 34));
         title.setAlignmentX(CENTER_ALIGNMENT);

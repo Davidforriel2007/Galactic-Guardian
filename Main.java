@@ -1,7 +1,7 @@
 import javax.swing.SwingUtilities;
 
 /**
- * Entry point for Space Boss Shooter (ARCHITECTURE 3).
+ * Entry point for Galactic Guardian (ARCHITECTURE 3).
  *
  * <p>The single {@code main} method schedules {@link GameFrame} construction
  * and display on the Swing event dispatch thread via

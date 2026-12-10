@@ -1,4 +1,4 @@
-# ARCHITECTURE.md — Space Boss Shooter
+# ARCHITECTURE.md — Galactic Guardian
 
 > Current user override: Progress is session-only. GameFrame creates fresh
 > progress on launch and does not load or save a file. Persistence descriptions

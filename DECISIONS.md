@@ -2,7 +2,7 @@
 
 Name: Ngo Duy Phu Dang
 
-Named extra feature: Session Upgrade and Progression Shop.** Wins award points that buy stronger bullets or more starting shields for later runs while the game remains open. The feature changes play on the next run, and tests check rewards, purchase rules, upgrade effects, and the reset on a new launch.
+Named extra feature: Session Upgrade and Progression Shop. Wins award points that buy stronger bullets or more starting shields for later runs while the game remains open. The feature changes play on the next run, and tests check rewards, purchase rules, upgrade effects, and the reset on a new launch.
 
 ## Decomposition
 | # | Step | Oracle |

@@ -1,4 +1,4 @@
-# Space Boss Shooter
+# Galactic Guardian
 
 A 2-D single-player space shooter written in Java Swing. Pilot a spacecraft,
 auto-fire at a horizontally patrolling boss, survive three health-based stages,
