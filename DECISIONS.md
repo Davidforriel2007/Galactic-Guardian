@@ -81,7 +81,7 @@ Prompt(s): “Make the boss collision box 80% of its visible size while keeping 
 
 Result: The first diff reduced the collision bounds, but caused the player to enter the visible boss area and conflicted with the existing solid-boss collision and pushing behavior. I restored the collision bounds to the original visible dimensions and removed the unused 80% configuration.
 
-Verified by: Before correction, 19 of 236 JUnit tests failed, mainly involving boss edge contact and player pushing. After reverting the change, all 236 tests passed. Later removal of save-related tests brought the current suite to 227 passing tests.
+Verified by: Before correction, 19 of 236 JUnit tests failed, mainly involving boss edge contact and player pushing. After reverting the change, all 236 tests passed. The later change from file persistence to session-only progress made the 10 SaveManager tests obsolete, so they were removed along with SaveManager. One new test checks that a fresh session starts with default upgrades. This changed the suite size by a net nine tests, from 236 to 227; it was a requirements change, not removal of the boss-collision tests to make them pass.
 
 Went wrong:  The requested smaller hitbox did not work with the existing collision-resolution implementation. I chose to preserve the original solid-boss behavior rather than accept a change that broke existing tests.
 
@@ -89,7 +89,7 @@ Went wrong:  The requested smaller hitbox did not work with the existing collisi
 
 Prompt(s): “Award points after a win and add a shop where I can spend them on bullet damage or starting shields. Check costs and upgrade limits, and apply purchases to the next fresh run.”
 
-Result:  ACCEPTED, with a later change to the persistence requirement. The shop supports purchasing permanent bullet damage and starting shields using points earned from victories. Purchases validate available points and upgrade limits. Upgrades remain active across restarts within the same application session.
+Result:  ACCEPTED, with a later change to the persistence requirement. The shop supports purchasing bullet damage and starting shields using points earned from victories. Purchases validate available points and upgrade limits. Upgrades remain active across restarts within the same application session.
 
 Verified by: ProgressTest and ProgressionTwistRegressionTest pass in the current suite. A local session probe also earned and spent points through GameFrame, confirming that purchases update the running game.
 
